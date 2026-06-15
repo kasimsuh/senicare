@@ -3,13 +3,29 @@
 import json
 import logging
 import os
-from typing import Optional
-
-from google import genai
+from typing import Any, Optional
 
 from app.models.report import SeniorReportSummaryRequest, SeniorReportSummaryResponse
 
 logger = logging.getLogger("guardian")
+
+
+def _default_model() -> str:
+    return (
+        os.getenv("GEMINI_SUMMARY_MODEL")
+        or os.getenv("GEMINI_CHECKIN_MODEL")
+        or "gemini-3.5-flash"
+    )
+
+
+def _build_genai_client(api_key: str) -> Any:
+    try:
+        from google import genai
+    except Exception as exc:
+        raise RuntimeError(
+            f"Gemini SDK unavailable ({exc.__class__.__name__}: {exc})"
+        ) from exc
+    return genai.Client(api_key=api_key)
 
 
 def _build_prompt_payload(payload: SeniorReportSummaryRequest) -> dict:
@@ -72,13 +88,14 @@ def generate_ai_summary(
         logger.error("Gemini API key missing for AI summary")
         return _empty_response()
 
-    client = genai.Client(api_key=api_key)
+    model = _default_model()
     prompt_payload = _build_prompt_payload(payload)
     prompt = _build_prompt(prompt_payload)
 
     try:
+        client = _build_genai_client(api_key)
         response = client.models.generate_content(
-            model="gemini-2.0-flash",
+            model=model,
             contents=prompt,
         )
     except Exception:

@@ -104,9 +104,7 @@ def _validate_checkin_completeness(
 
     # Check if all answers are false/none (no actual input from user)
     answers_dict = answers.model_dump()
-    all_answers_empty = all(
-        v is None or v is False for v in answers_dict.values()
-    )
+    all_answers_empty = all(v is None or v is False for v in answers_dict.values())
     if all_answers_empty and not has_transcript:
         errors.append(
             CheckinValidationError(
@@ -261,7 +259,9 @@ def _triage_from_ai_signals(
     if not isinstance(signals, dict) or not signals:
         return None
 
-    def _facial_severity(result: Optional[FacialSymmetryResult]) -> Optional[TriageStatus]:
+    def _facial_severity(
+        result: Optional[FacialSymmetryResult],
+    ) -> Optional[TriageStatus]:
         if result is None:
             return None
 
@@ -348,7 +348,7 @@ def _load_checkin(checkin_id: str) -> Optional[Dict[str, object]]:
 
     if doc.get("facial_symmetry_raw"):
         checkin["facial_symmetry"] = doc.get("facial_symmetry_raw")
-    
+
     if doc.get("heart_rate_raw"):
         checkin["heart_rate"] = doc.get("heart_rate_raw")
 
@@ -364,19 +364,19 @@ def _auto_complete_abandoned_checkin(checkin_id: str) -> bool:
     doc = get_checkins_collection().find_one({"checkin_id": checkin_id})
     if not doc:
         return False
-    
+
     # Only auto-complete if still in_progress and has screening data
     if doc.get("status") != "in_progress":
         return False
-    
+
     transcript = doc.get("transcript")
     screening_responses = doc.get("screening_responses", [])
     facial_symmetry_raw = doc.get("facial_symmetry_raw")
-    
+
     # Need at least screening data to auto-complete
     if not transcript and not screening_responses:
         return False
-    
+
     # Extract answers from transcript or use defaults
     answers = Answers(
         dizziness="dizziness" in (transcript or "").lower(),
@@ -384,14 +384,14 @@ def _auto_complete_abandoned_checkin(checkin_id: str) -> bool:
         trouble_breathing="trouble breathing" in (transcript or "").lower(),
         medication_taken=None,
     )
-    
+
     facial_symmetry = None
     if facial_symmetry_raw:
         facial_symmetry = FacialSymmetryResult(**facial_symmetry_raw)
-    
+
     triage_status, triage_reasons = merge_triage(answers, facial_symmetry)
     completed_at = datetime.utcnow()
-    
+
     get_checkins_collection().update_one(
         {"checkin_id": checkin_id},
         {
@@ -405,7 +405,7 @@ def _auto_complete_abandoned_checkin(checkin_id: str) -> bool:
             }
         },
     )
-    
+
     return True
 
 
@@ -480,14 +480,14 @@ async def upload_checkin_artifacts(
 
     if video is not None:
         files.append(video.filename or "video")
-        
+
         # Read video once for both analyses
         video_bytes = await video.read()
-        
+
         # Run facial symmetry analysis
         facial_symmetry = run_facial_symmetry_analysis(video_bytes, duration_ms)
         checkin["facial_symmetry"] = facial_symmetry.model_dump()
-        
+
         # Run VHR analysis (requires re-uploading since it's async)
         # Reset video position for VHR analysis
         await video.seek(0)
@@ -503,7 +503,7 @@ async def upload_checkin_artifacts(
                 note=f"VHR analysis failed: {str(e)}",
             )
             checkin["heart_rate"] = heart_rate.model_dump()
-    
+
     if audio is not None:
         files.append(audio.filename or "audio")
     if frames:
@@ -520,7 +520,7 @@ async def upload_checkin_artifacts(
         metrics_payload = build_facial_symmetry_metrics(facial_symmetry)
         update_doc["metrics.facial_symmetry"] = metrics_payload
         update_doc["facial_symmetry_raw"] = facial_symmetry.model_dump()
-    
+
     if heart_rate is not None:
         update_doc["heart_rate_raw"] = heart_rate.model_dump()
         update_doc["metrics.heart_rate"] = {
@@ -535,19 +535,21 @@ async def upload_checkin_artifacts(
             frame_bytes = await first.read()
             # Keep payload small; a 360px JPEG should fit easily.
             if frame_bytes and len(frame_bytes) <= 450_000:
-                data_url = "data:image/jpeg;base64," + base64.b64encode(frame_bytes).decode("ascii")
+                data_url = "data:image/jpeg;base64," + base64.b64encode(
+                    frame_bytes
+                ).decode("ascii")
                 update_doc["camera_snapshot"] = data_url
                 checkin["camera_snapshot"] = data_url
         except Exception:
             # Snapshot is optional; don't fail the upload.
             pass
-    
+
     if update_doc:
         get_checkins_collection().update_one(
             {"checkin_id": checkin_id},
             {"$set": update_doc},
         )
-    
+
     return CheckinUploadResponse(
         checkin_id=checkin_id,
         uploaded_at=datetime.utcnow(),
@@ -644,14 +646,22 @@ def complete_checkin(
         answers=payload.answers.model_dump(),
         transcript=transcript,
         facial_symmetry=facial_symmetry.model_dump() if facial_symmetry else None,
-        heart_rate=checkin.get("heart_rate") if isinstance(checkin.get("heart_rate"), dict) else None,
+        heart_rate=(
+            checkin.get("heart_rate")
+            if isinstance(checkin.get("heart_rate"), dict)
+            else None
+        ),
     )
     checkin["ai_assessment"] = ai_assessment
     try:
         logger.info(
             "checkin_ai_assessment generated checkin_id=%s model=%s has_stt=%s",
             checkin_id,
-            (ai_assessment or {}).get("model") if isinstance(ai_assessment, dict) else None,
+            (
+                (ai_assessment or {}).get("model")
+                if isinstance(ai_assessment, dict)
+                else None
+            ),
             bool(stt_items),
         )
     except Exception:
@@ -659,14 +669,19 @@ def complete_checkin(
 
     # Prefer Gemini's negation-aware signals for triage when available.
     try:
-        signals = ai_assessment.get("signals") if isinstance(ai_assessment, dict) else None
+        signals = (
+            ai_assessment.get("signals") if isinstance(ai_assessment, dict) else None
+        )
         if isinstance(signals, dict):
             derived_status = _triage_from_ai_signals(signals, facial_symmetry)
             if derived_status is not None:
                 triage_status = derived_status
 
             derived: list[str] = []
-            if signals.get("chest_pain") == "present" or signals.get("trouble_breathing") == "present":
+            if (
+                signals.get("chest_pain") == "present"
+                or signals.get("trouble_breathing") == "present"
+            ):
                 derived.append("Speech indicates a red-flag symptom")
             if signals.get("dizziness") == "present":
                 derived.append("Speech indicates dizziness")
@@ -674,7 +689,9 @@ def complete_checkin(
                 derived.append("Speech indicates medications were missed")
 
             if derived:
-                existing = {str(r).strip().lower() for r in triage_reasons if str(r).strip()}
+                existing = {
+                    str(r).strip().lower() for r in triage_reasons if str(r).strip()
+                }
                 for r in derived:
                     if r.strip().lower() not in existing:
                         triage_reasons = list(triage_reasons) + [r]
@@ -733,7 +750,7 @@ def complete_checkin(
 def validate_checkin(checkin_id: str):
     """
     Validate a check-in's completeness without completing it.
-    
+
     Returns validation status with any errors or warnings.
     """
     checkin = _load_checkin(checkin_id)
@@ -791,7 +808,7 @@ def validate_checkin(checkin_id: str):
 def auto_complete_checkin(checkin_id: str):
     """
     Auto-complete an abandoned check-in that has screening data.
-    
+
     This is useful for check-ins that were started and have screening/facial data
     but were never explicitly completed via the /complete endpoint.
     """
@@ -801,7 +818,7 @@ def auto_complete_checkin(checkin_id: str):
             status_code=422,
             detail="Cannot auto-complete: check-in is already completed or lacks screening data",
         )
-    
+
     return {"checkin_id": checkin_id, "status": "auto-completed"}
 
 
@@ -809,14 +826,14 @@ def auto_complete_checkin(checkin_id: str):
 def cleanup_abandoned_checkins(max_age_hours: int = 24):
     """
     Cleanup abandoned check-ins by auto-completing those with screening data.
-    
+
     Args:
         max_age_hours: Only process check-ins older than this many hours
-    
+
     Returns count of auto-completed check-ins.
     """
     cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
-    
+
     # Find in_progress check-ins with screening data
     query = {
         "status": "in_progress",
@@ -826,15 +843,15 @@ def cleanup_abandoned_checkins(max_age_hours: int = 24):
             {"screening_responses": {"$exists": True, "$ne": []}},
         ],
     }
-    
+
     docs = get_checkins_collection().find(query)
     completed_count = 0
-    
+
     for doc in docs:
         checkin_id = doc.get("checkin_id")
         if checkin_id and _auto_complete_abandoned_checkin(checkin_id):
             completed_count += 1
-    
+
     return {
         "auto_completed": completed_count,
         "max_age_hours": max_age_hours,

@@ -8,9 +8,21 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from google import genai
-
 logger = logging.getLogger("guardian")
+
+
+def _default_model() -> str:
+    return os.getenv("GEMINI_CHECKIN_MODEL") or "gemini-3.5-flash"
+
+
+def _build_genai_client(api_key: str) -> Any:
+    try:
+        from google import genai
+    except Exception as exc:
+        raise RuntimeError(
+            f"Gemini SDK unavailable ({exc.__class__.__name__}: {exc})"
+        ) from exc
+    return genai.Client(api_key=api_key)
 
 
 def _extract_json(raw_text: str) -> Optional[str]:
@@ -60,7 +72,7 @@ def assess_checkin_with_stt(
       - signals: dict[str, str] where values are "present" | "absent" | "unclear"
     """
     api_key = os.getenv("GEMINI_API_KEY")
-    model = os.getenv("GEMINI_CHECKIN_MODEL") or "gemini-2.0-flash"
+    model = _default_model()
     if not api_key:
         return _fallback(model, "GEMINI_API_KEY is not set")
 
@@ -115,12 +127,12 @@ def assess_checkin_with_stt(
         f"DATA:\n{json.dumps(prompt_payload, ensure_ascii=False)}"
     )
 
-    client = genai.Client(api_key=api_key)
     try:
+        client = _build_genai_client(api_key)
         response = client.models.generate_content(model=model, contents=prompt)
     except Exception as e:
         logger.exception("Gemini check-in assessment failed")
-        return _fallback(model, f"Gemini request failed: {e.__class__.__name__}")
+        return _fallback(model, f"Gemini request failed: {e.__class__.__name__}: {e}")
 
     raw_text = (getattr(response, "text", None) or "").strip()
     json_text = _extract_json(raw_text)

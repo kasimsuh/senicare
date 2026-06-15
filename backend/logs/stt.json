@@ -1,17 +1,17 @@
 {
-  "user_id": "6991416bf8f56e4087a997b8",
+  "user_id": "6a2f7430f2b10061f4c05554",
   "items": [
     {
       "question": "How are you feeling today?",
-      "answer": "... Yes. I'm feeling good."
+      "answer": "... I feel great, thank you."
     },
     {
       "question": "Are you experiencing any dizziness, chest pain, or trouble breathing?",
-      "answer": "I have some trouble breathing."
+      "answer": "No."
     },
     {
       "question": "Did you take your morning medications?",
-      "answer": "I did."
+      "answer": "Yes, I did."
     }
   ]
 }

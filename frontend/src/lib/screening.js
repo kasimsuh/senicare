@@ -1,4 +1,4 @@
-export const modelName = "gemini-2.5-flash-native-audio-preview-12-2025";
+export const modelName = "gemini-3.1-flash-live-preview";
 
 export const systemInstruction = `ROLE: You are a professional Medical Screening Assistant.
 OBJECTIVE: Conduct a brief well-being check by asking specific questions.
